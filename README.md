@@ -2,8 +2,7 @@
 
 StudySprint is a browser-based study planner for students. Log study sessions by subject, track your weekly hours against a goal, see which subjects are being neglected, and get smart alerts to help you revise. It runs in any modern browser on a laptop or phone, needs no login, and saves your data locally in the browser.
 
-**Live app:** https://yourusername.github.io/studysprint/
-
+**Live app:** https://chethanr2908.github.io/Studysprint/
 ## Features
 
 - **F1 – Add an entry:** A form to log date, subject, minutes studied and confidence (1–5). Blank fields, negative or non-whole minutes, and future dates are rejected.
