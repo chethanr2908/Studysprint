@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StudySprint — Smart Study Planner</title>
+<meta name="claude:search" content="StudySprint is a browser-based study planner. Students log study sessions by subject, date, minutes and confidence, then see weekly totals, a subject chart, a weakest-subject flag, a weekly goal progress bar and date-based smart alerts.">
+<style>
+:root {
+  --bg: #f6f7fb; --surface: #ffffff; --text: #1d2233; --muted: #6b7280;
+  --accent: #4f46e5; --accent-2: #06b6d4; --danger: #dc2626; --ok: #16a34a;
+  --warn: #d97706; --border: #e5e7eb; --bar-bg: #e5e7eb;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1220; --surface: #1a1f33; --text: #e8eaf3; --muted: #9aa3b8;
+    --border: #2a3150; --bar-bg: #2a3150; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body {
+  margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg); color: var(--text); line-height: 1.4;
+}
+header {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff; padding: 20px 16px; text-align: center;
+}
+header h1 { margin: 0; font-size: 1.5rem; }
+header p { margin: 4px 0 0; opacity: .9; font-size: .9rem; }
+main { max-width: 960px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+section, .card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 16px;
+}
+h2 { margin: 0 0 12px; font-size: 1.1rem; }
+h3 { margin: 0 0 8px; font-size: 1rem; }
+label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+input, select, button {
+  font: inherit; width: 100%; padding: 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+button {
+  background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: 600;
+}
+button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+button.danger { background: var(--danger); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.grid-2 { display: grid; gap: 12px; grid-template-columns: 1fr; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row > * { flex: 1 1 140px; }
+.error { color: var(--danger); font-size: .85rem; min-height: 1.1em; margin-top: 4px; }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.stat { background: var(--bg); border-radius: 10px; padding: 12px; }
+.stat .val { font-size: 1.4rem; font-weight: 700; }
+.stat .lbl { font-size: .8rem; color: var(--muted); }
+.bar-wrap { background: var(--bar-bg); border-radius: 999px; height: 14px; overflow: hidden; }
+.bar { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); width: 0; transition: width .4s; }
+.alert { padding: 10px 12px; border-radius: 8px; font-size: .92rem; margin-bottom: 8px; border-left: 4px solid; }
+.alert.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); border-color: var(--warn); }
+.alert.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); border-color: var(--ok); }
+.alert.info { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
+.chart-row { display: grid; grid-template-columns: 90px 1fr 56px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: .88rem; }
+.chart-bar-wrap { background: var(--bar-bg); border-radius: 6px; height: 12px; overflow: hidden; }
+.chart-bar { height: 100%; background: var(--accent); }
+.filters { display: grid; gap: 8px; grid-template-columns: 1fr; }
+.records { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.record {
+  border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+  display: grid; gap: 6px; background: var(--bg);
+}
+.record .meta { font-size: .85rem; color: var(--muted); }
+.record .actions { display: flex; gap: 8px; }
+.record .actions button { padding: 6px 10px; font-size: .85rem; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .75rem; background: var(--border); }
+.empty { color: var(--muted); text-align: center; padding: 16px; }
+.hint { font-size: .8rem; color: var(--muted); margin-top: 6px; }
+@media (min-width: 720px) {
+  .grid-2 { grid-template-columns: 1fr 1fr; }
+  .filters { grid-template-columns: 1fr 1fr 1fr auto; align-items: end; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>StudySprint</h1>
+  <p>Log your study. Spot what's neglected. Hit your weekly goal.</p>
+</header>
+
+<main>
+  <section>
+    <h2 id="formTitle">Add a study session</h2>
+    <form id="entryForm" novalidate>
+      <input type="hidden" id="editId">
+      <div class="grid-2">
+        <div>
+          <label for="date">Date</label>
+          <input type="date" id="date">
+          <div class="error" id="errDate"></div>
+        </div>
+        <div>
+          <label for="subject">Subject</label>
+          <input type="text" id="subject" maxlength="40" placeholder="e.g. Maths">
+          <div class="error" id="errSubject"></div>
+        </div>
+        <div>
+          <label for="minutes">Minutes studied</label>
+          <input type="number" id="minutes" min="1" max="1440" step="1" placeholder="e.g. 45">
+          <div class="error" id="errMinutes"></div>
+        </div>
+        <div>
+          <label for="confidence">Confidence (1–5)</label>
+          <select id="confidence">
+            <option value="">Choose…</option>
+            <option value="1">1 – Very low</option>
+            <option value="2">2 – Low</option>
+            <option value="3">3 – Okay</option>
+            <option value="4">4 – Good</option>
+            <option value="5">5 – Very confident</option>
+          </select>
+          <div class="error" id="errConfidence"></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button type="submit" id="submitBtn">Save session</button>
+        <button type="button" class="secondary" id="cancelEdit" style="display:none">Cancel edit</button>
+      </div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Goal</h2>
+    <div class="row">
+      <div>
+        <label for="goalHours">Study hours per week</label>
+        <input type="number" id="goalHours" min="0.5" max="168" step="0.5">
+      </div>
+      <div style="flex:0 0 auto; align-self:flex-end">
+        <button type="button" id="saveGoal" class="secondary">Set goal</button>
+      </div>
+    </div>
+    <div class="error" id="errGoal"></div>
+  </section>
+
+  <section>
+    <h2>Dashboard</h2>
+    <div class="stats">
+      <div class="stat"><div class="val" id="weekHours">0.0</div><div class="lbl">Hours, last 7 days</div></div>
+      <div class="stat"><div class="val" id="weakest">—</div><div class="lbl">Weakest subject</div></div>
+      <div class="stat"><div class="val" id="sessionCount">0</div><div class="lbl">Sessions logged</div></div>
+      <div class="stat"><div class="val" id="weekPct">0%</div><div class="lbl">Of weekly goal</div></div>
+    </div>
+    <div style="margin:14px 0 6px" class="hint">Progress towards weekly goal</div>
+    <div class="bar-wrap"><div class="bar" id="goalBar"></div></div>
+    <h3 style="margin-top:16px">Study time per subject (last 7 days)</h3>
+    <div id="chart"></div>
+  </section>
+
+  <section>
+    <h2>Smart alerts</h2>
+    <div id="alerts"></div>
+  </section>
+
+  <section>
+    <h2>History</h2>
+    <div class="filters">
+      <div>
+        <label for="fSearch">Search subject</label>
+        <input type="text" id="fSearch" placeholder="Type to search">
+      </div>
+      <div>
+        <label for="fCategory">Subject</label>
+        <select id="fCategory"><option value="">All subjects</option></select>
+      </div>
+      <div>
+        <label for="fFrom">From</label>
+        <input type="date" id="fFrom">
+      </div>
+      <div>
+        <label for="fTo">To</label>
+        <input type="date" id="fTo">
+      </div>
+    </div>
+    <div class="hint" id="filterInfo"></div>
+    <ul class="records" id="records" style="margin-top:12px"></ul>
+  </section>
+</main>
+
+<script>
+(function () {
+  const STORE_KEY = "studysprint.v1";
+  const TODAY_ISO = () => toISO(new Date());
+
+  let state = load();
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        return { sessions: Array.isArray(s.sessions) ? s.sessions : [], goal: Number(s.goal) || 10 };
+      }
+    } catch (e) { /* ignore corrupt data */ }
+    return { sessions: [], goal: 10 };
+  }
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function toISO(d) {
+    const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+  function parseISO(s) {
+    const [y, m, d] = s.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+  function daysBetween(a, b) {
+    return Math.round((parseISO(b) - parseISO(a)) / 86400000);
+  }
+  function addDays(iso, n) {
+    const d = parseISO(iso); d.setDate(d.getDate() + n); return toISO(d);
+  }
+  function fmtDate(iso) {
+    return parseISO(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // "Last 7 days" = today + the 6 days before it
+  function inLast7(iso) {
+    const diff = daysBetween(iso, TODAY_ISO());
+    return diff >= 0 && diff <= 6;
+  }
+
+  // ---------- F1: form with validation ----------
+  const el = id => document.getElementById(id);
+  const form = el("entryForm");
+
+  el("date").max = TODAY_ISO();
+
+  function validate() {
+    const errs = {};
+    const date = el("date").value;
+    const subject = el("subject").value.trim();
+    const minutes = el("minutes").value;
+    const conf = el("confidence").value;
+
+    if (!date) errs.date = "Please choose a date.";
+    else {
+      const d = parseISO(date);
+      const today = parseISO(TODAY_ISO());
+      if (isNaN(d.getTime())) errs.date = "That date is not valid.";
+      else if (d > today) errs.date = "Date cannot be in the future.";
+      else if (d.getFullYear() < 2000) errs.date = "Please check the year.";
+    }
+    if (!subject) errs.subject = "Subject is required.";
+    if (minutes === "") errs.minutes = "Minutes are required.";
+    else {
+      const m = Number(minutes);
+      if (!Number.isFinite(m) || !Number.isInteger(m)) errs.minutes = "Enter a whole number of minutes.";
+      else if (m <= 0) errs.minutes = "Minutes must be greater than zero.";
+      else if (m > 1440) errs.minutes = "A single session cannot exceed 1440 minutes.";
+    }
+    if (!conf) errs.confidence = "Choose a confidence level.";
+    return errs;
+  }
+
+  function showErrors(errs) {
+    ["date", "subject", "minutes", "confidence"].forEach(k => {
+      el("err" + k[0].toUpperCase() + k.slice(1)).textContent = errs[k] || "";
+    });
+  }
+
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const errs = validate();
+    showErrors(errs);
+    if (Object.keys(errs).length) return;
+
+    const record = {
+      id: el("editId").value || ("s" + Date.now() + Math.random().toString(36).slice(2, 7)),
+      date: el("date").value,
+      subject: el("subject").value.trim(),
+      minutes: Number(el("minutes").value),
+      confidence: Number(el("confidence").value)
+    };
+
+    if (el("editId").value) {
+      state.sessions = state.sessions.map(s => s.id === record.id ? record : s);
+    } else {
+      state.sessions.push(record);
+    }
+    save();
+    resetForm();
+    render();
+  });
+
+  function resetForm() {
+    form.reset();
+    el("editId").value = "";
+    el("formTitle").textContent = "Add a study session";
+    el("submitBtn").textContent = "Save session";
+    el("cancelEdit").style.display = "none";
+    el("date").value = "";
+    showErrors({});
+  }
+  el("cancelEdit").addEventListener("click", resetForm);
+
+  // ---------- F5: goal ----------
+  el("goalHours").value = state.goal;
+  el("saveGoal").addEventListener("click", () => {
+    const v = Number(el("goalHours").value);
+    if (!Number.isFinite(v) || v <= 0 || v > 168) {
+      el("errGoal").textContent = "Enter a goal between 0.5 and 168 hours.";
+      return;
+    }
+    el("errGoal").textContent = "";
+    state.goal = v;
+    save();
+    render();
+  });
+
+  // ---------- F3: edit & delete ----------
+  function startEdit(id) {
+    const s = state.sessions.find(x => x.id === id);
+    if (!s) return;
+    el("editId").value = s.id;
+    el("date").value = s.date;
+    el("subject").value = s.subject;
+    el("minutes").value = s.minutes;
+    el("confidence").value = String(s.confidence);
+    el("formTitle").textContent = "Edit session";
+    el("submitBtn").textContent = "Update session";
+    el("cancelEdit").style.display = "inline-block";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function deleteRecord(id) {
+    if (!confirm("Delete this session?")) return;
+    state.sessions = state.sessions.filter(s => s.id !== id);
+    save();
+    if (el("editId").value === id) resetForm();
+    render();
+  }
+
+  // ---------- F4: filter & search ----------
+  ["fSearch", "fCategory", "fFrom", "fTo"].forEach(id => el(id).addEventListener("input", render));
+
+  function filteredRecords() {
+    const q = el("fSearch").value.trim().toLowerCase();
+    const cat = el("fCategory").value;
+    const from = el("fFrom").value;
+    const to = el("fTo").value;
+    return state.sessions
+      .filter(s => !q || s.subject.toLowerCase().includes(q))
+      .filter(s => !cat || s.subject === cat)
+      .filter(s => !from || s.date >= from)
+      .filter(s => !to || s.date <= to)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  }
+
+  function subjectList() {
+    return [...new Set(state.sessions.map(s => s.subject))].sort((a, b) => a.localeCompare(b));
+  }
+
+  // ---------- F6: smart alerts (date-aware) ----------
+  function computeAlerts() {
+    const alerts = [];
+    const today = TODAY_ISO();
+    const subjects = subjectList();
+
+    // Inactive-subject alert: any subject not studied for 3+ days
+    subjects.forEach(sub => {
+      const last = state.sessions.filter(s => s.subject === sub).map(s => s.date).sort().pop();
+      const gap = daysBetween(last, today);
+      if (gap >= 3) {
+        alerts.push({ type: "warn", text: `You haven't studied ${esc(sub)} for ${gap} days. Time to revise it!` });
+      }
+    });
+
+    // Weekly target alert
+    const weekMinutes = state.sessions.filter(s => inLast7(s.date)).reduce((a, s) => a + s.minutes, 0);
+    const weekHours = weekMinutes / 60;
+    const remaining = state.goal - weekHours;
+    if (remaining > 0.001) {
+      const rh = Math.floor(remaining), rm = Math.round((remaining - rh) * 60);
+      const label = rm ? `${rh}h ${rm}m` : `${rh} hours`;
+      alerts.push({ type: "info", text: `You're ${esc(label)} short of this week's target.` });
+    } else {
+      alerts.push({ type: "ok", text: "You've hit this week's study target. Great work!" });
+    }
+
+    // Daily amount needed for the rest of the week (dated calculation)
+    if (remaining > 0.001) {
+      const daysLeft = 7 - 1 - 0; // days remaining including today in the rolling window
+      const perDay = remaining / Math.max(1, daysLeft);
+      alerts.push({ type: "info", text: `Aim for about ${Math.ceil(perDay * 60)} minutes a day over the next ${daysLeft} days to close the gap.` });
+    }
+
+    if (!state.sessions.length) {
+      alerts.push({ type: "info", text: "Log your first study session to see smart alerts." });
+    }
+    return alerts;
+  }
+
+  function renderAlerts() {
+    const list = computeAlerts();
+    el("alerts").innerHTML = list.map(a => `<div class="alert ${a.type}">${a.text}</div>`).join("");
+  }
+
+  // ---------- Dashboard ----------
+  function renderDashboard() {
+    const recent = state.sessions.filter(s => inLast7(s.date));
+    const totalMin = recent.reduce((a, s) => a + s.minutes, 0);
+    const hours = totalMin / 60;
+    el("weekHours").textContent = hours.toFixed(1);
+    el("sessionCount").textContent = state.sessions.length;
+
+    const pct = state.goal > 0 ? Math.min(100, (hours / state.goal) * 100) : 0;
+    el("weekPct").textContent = Math.round(pct) + "%";
+    el("goalBar").style.width = pct + "%";
+
+    // Weakest subject: lowest average confidence across all sessions
+    const byConf = {};
+    state.sessions.forEach(s => {
+      byConf[s.subject] = byConf[s.subject] || { sum: 0, n: 0 };
+      byConf[s.subject].sum += s.confidence; byConf[s.subject].n++;
+    });
+    let weakest = null, low = Infinity;
+    Object.keys(byConf).forEach(k => {
+      const avg = byConf[k].sum / byConf[k].n;
+      if (avg < low) { low = avg; weakest = k; }
+    });
+    el("weakest").textContent = weakest ? `${weakest} (${low.toFixed(1)})` : "—";
+
+    // Chart: minutes per subject in last 7 days
+    const perSub = {};
+    recent.forEach(s => perSub[s.subject] = (perSub[s.subject] || 0) + s.minutes);
+    const entries = Object.entries(perSub).sort((a, b) => b[1] - a[1]);
+    const max = entries.length ? entries[0][1] : 1;
+    el("chart").innerHTML = entries.length
+      ? entries.map(([sub, min]) => `
+          <div class="chart-row">
+            <span>${esc(sub)}</span>
+            <div class="chart-bar-wrap"><div class="chart-bar" style="width:${(min / max) * 100}%"></div></div>
+            <span>${(min / 60).toFixed(1)}h</span>
+          </div>`).join("")
+      : `<div class="empty">No sessions in the last 7 days yet.</div>`;
+  }
+
+  // ---------- Records + filter dropdown ----------
+  function renderRecords() {
+    const cats = subjectList();
+    const catSel = el("fCategory");
+    const current = catSel.value;
+    catSel.innerHTML = `<option value="">All subjects</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    if (cats.includes(current)) catSel.value = current;
+
+    const list = filteredRecords();
+    el("filterInfo").textContent = `Showing ${list.length} of ${state.sessions.length} sessions.`;
+    el("records").innerHTML = list.length ? list.map(s => `
+      <li class="record">
+        <div><strong>${esc(s.subject)}</strong> <span class="badge">Confidence ${s.confidence}/5</span></div>
+        <div class="meta">${fmtDate(s.date)} · ${s.minutes} min</div>
+        <div class="actions">
+          <button class="secondary" data-edit="${esc(s.id)}">Edit</button>
+          <button class="danger" data-del="${esc(s.id)}">Delete</button>
+        </div>
+      </li>`).join("")
+      : `<li class="empty">No sessions match. Add one above or adjust the filters.</li>`;
+  }
+
+  el("records").addEventListener("click", e => {
+    const ed = e.target.getAttribute("data-edit");
+    const dl = e.target.getAttribute("data-del");
+    if (ed) startEdit(ed);
+    if (dl) deleteRecord(dl);
+  });
+
+  function render() {
+    renderDashboard();
+    renderAlerts();
+    renderRecords();
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
