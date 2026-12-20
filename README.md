@@ -41,3 +41,5 @@ Download `index.html` and open it in any browser. No installation or build step 
 ## Licence
 
 Add licence information here (for example, MIT) if you choose to include one.
+<img width="1920" height="1032" alt="Screenshot 2026-12-20 132015" src="https://github.com/user-attachments/assets/362318f1-4850-4127-8a8d-d7e6574aa14f" />
+
